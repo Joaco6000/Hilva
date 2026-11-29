@@ -1,0 +1,61 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.snk
+*.user
+*.suo
+secrets/
+credentials/
+# Business records, backups and sessions
+backups/
+backup/
+exports/
+private/
+local-data/
+user-data/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.log
+# Native build and dependencies (use GitHub Releases for compiled bundles)
+[Bb]in/
+[Oo]bj/
+.vs/
+node_modules/
+coverage/
+[Dd]ist/
+[Rr]elease/
+*.exe
+*.dll
+*.pdb
+*.zip
+# Editor and OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+
+# Generated assets and local backend configuration
+/build/
+*.bin
+*.tmp
+.env.local
+
+self-test.txt
+smoke-test.txt
+startup-error.txt
+AICONTEXT.md
+REGISTRO_DESARROLLO.md
+
+# Local publish preparation and WebView profiles
+WebView2/
+session.bin*
+*.bak

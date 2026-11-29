@@ -1,0 +1,26 @@
+name: Source checks and Windows build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: for f in assets/*.js; do node --check "$f" || exit 1; done
+      - run: node --test tests/*.test.cjs
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: node scripts/prepare-assets.cjs
+      - run: dotnet build src/desktop/Hilva.csproj -c Release

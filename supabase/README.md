@@ -1,0 +1,7 @@
+# Database installation
+
+Use a **new, empty** Supabase project dedicated to Hilva. Do not run these files over a production database. In SQL Editor run 001–013, then 016 and 017, one at a time, stopping on errors. These are the original SQL Editor scripts, not timestamped Supabase CLI migrations. 014 and 015 are superseded alternative sales RPCs; 016 does not require them. The combined ACTUALIZAR_SEGURIDAD_Y_EQUIPO script duplicates 003–010 and is not required.
+
+Enable email authentication and configure custom SMTP if required. In both Confirm sign up and Magic link or OTP templates, include `{{ .Token }}` instead of the confirmation URL, save changes, and use the latest code inside Hilva rather than opening a browser link. Use only a publishable client key. No user or business data is included. Test in staging before any production migration. The Arqueo validator in 013 was absent in the previously inspected live definition; the clean-install chain includes it because the frontend supports cash reconciliation.
+
+All seven application tables deny direct client access; permitted RPCs mediate operations. 017 hardens future object grants for postgres. The 15-file chain was successfully applied to a separate staging project; role, tenant isolation, sale, idempotency and cancellation checks were exercised using simulated SQL identities. These checks do not substitute for live client tests.

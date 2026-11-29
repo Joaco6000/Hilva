@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net48</TargetFramework><UseWindowsForms>true</UseWindowsForms><PlatformTarget>x64</PlatformTarget><LangVersion>latest</LangVersion><AssemblyName>Hilva</AssemblyName><Version>0.2.1</Version></PropertyGroup>
+  <ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" /><PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" /><Reference Include="System.Security" /><Reference Include="System.Web.Extensions" /></ItemGroup>
+  <ItemGroup><Content Include="..\..\build\appcontent\**\*"><Link>appcontent\%(RecursiveDir)%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content></ItemGroup>
+  <Target Name="CheckPreparedAssets" BeforeTargets="BeforeBuild"><Error Condition="!Exists('..\..\build\appcontent\assets\index.html')" Text="Run node scripts/prepare-assets.cjs first." /></Target>
+</Project>
