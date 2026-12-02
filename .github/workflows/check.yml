@@ -1,26 +1,113 @@
-name: Source checks and Windows build
-on: [push, pull_request]
+name: Source checks and Windows ZIP
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   source:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - run: for f in assets/*.js; do node --check "$f" || exit 1; done
-      - run: node --test tests/*.test.cjs
+          package-manager-cache: false
+      - name: Check JavaScript syntax
+        run: for f in assets/*.js scripts/*.cjs tests/*.cjs; do node --check "$f" || exit 1; done
+      - name: Run application and packaging regression tests
+        run: node --test tests/*.test.cjs
+
   windows:
-    runs-on: windows-latest
+    needs: source
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # The public artifact is always offline, including manually dispatched runs.
+      HILVA_SUPABASE_URL: ''
+      HILVA_SUPABASE_KEY: ''
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
-      - uses: actions/setup-dotnet@v4
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
-      - run: node scripts/prepare-assets.cjs
-      - run: dotnet build src/desktop/Hilva.csproj -c Release
+      - name: Check PowerShell syntax and report validation
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in Get-ChildItem scripts, tests -Filter *.ps1 -File) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw "PowerShell syntax errors in $($file.Name): $errors" }
+          }
+          ./tests/windows-reports.tests.ps1
+      - name: Prepare a clean offline build
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($directory in @('build', 'src/desktop/bin', 'src/desktop/obj', 'dist')) {
+            if (Test-Path -LiteralPath $directory) { Remove-Item -LiteralPath $directory -Recurse -Force }
+          }
+          node scripts/prepare-assets.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Offline asset preparation failed.' }
+          dotnet restore src/desktop/Hilva.csproj
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency restoration failed.' }
+          dotnet build src/desktop/Hilva.csproj -c Release --no-restore -p:ContinuousIntegrationBuild=true
+          if ($LASTEXITCODE -ne 0) { throw 'Windows build failed.' }
+      - name: Ensure the WebView2 Evergreen Runtime is installed
+        run: ./scripts/ensure-webview2.ps1
+      - name: Package, extract, and test the Windows ZIP
+        id: package
+        run: ./scripts/package-windows.ps1
+      - name: Upload the tested ZIP directly
+        id: zip
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.zip_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload the ZIP checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.checksum_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload only the selected verification reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Hilva-windows-checks-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/windows-reports/self-test.txt
+            build/windows-reports/smoke-test.txt
+            build/windows-reports/windows-checks.json
+            build/windows-reports/package-manifest.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Add the artifact link to the run summary
+        env:
+          ZIP_ARTIFACT_URL: ${{ steps.zip.outputs.artifact-url }}
+        run: '"[Download Windows ZIP]($env:ZIP_ARTIFACT_URL)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8'
