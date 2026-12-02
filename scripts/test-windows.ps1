@@ -31,11 +31,17 @@ function ConvertFrom-HilvaSmokeReport {
             throw "The WebView2 smoke check '$field' did not pass."
         }
     }
-    foreach ($entry in @(@('title', 'Hilva'), @('bridge', 'object'))) {
-        $property = $result.PSObject.Properties[$entry[0]]
-        if ($null -eq $property -or $property.Value -isnot [string] -or $property.Value -cne $entry[1]) {
-            throw "The WebView2 smoke check '$($entry[0])' did not match its expected value."
-        }
+    $title = $result.PSObject.Properties['title']
+    if ($null -eq $title -or $title.Value -isnot [string] -or $title.Value -cne 'Hilva') {
+        throw "The WebView2 smoke check 'title' did not match its expected value."
+    }
+    # Microsoft documents Function/Object prototype handling for host-object proxies:
+    # https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.addhostobjecttoscript
+    # The Windows runner returned 'function' for a working synchronous proxy.
+    # Successful native save/read/clear operations are still required above.
+    $bridge = $result.PSObject.Properties['bridge']
+    if ($null -eq $bridge -or $bridge.Value -isnot [string] -or $bridge.Value -cnotin @('object', 'function')) {
+        throw "The WebView2 smoke check 'bridge' must identify an object or function proxy."
     }
     return $result
 }

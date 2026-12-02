@@ -24,10 +24,10 @@ $valid = @{ loaded = $true; title = 'Hilva'; bridge = 'object'; persisted = $tru
 $script:passed = 0
 
 function Assert-Accepted {
-    param([string]$Name, [string]$Json)
+    param([string]$Name, [string]$Json, [string]$ExpectedBridge = 'object')
     $actual = ConvertFrom-HilvaSmokeReport -Json $Json
     if ($actual.loaded -ne $true -or $actual.title -cne 'Hilva' -or
-        $actual.bridge -cne 'object' -or $actual.persisted -ne $true -or $actual.cleared -ne $true) {
+        $actual.bridge -cne $ExpectedBridge -or $actual.persisted -ne $true -or $actual.cleared -ne $true) {
         throw "FAIL: $Name returned an unexpected result."
     }
     $script:passed++
@@ -47,6 +47,19 @@ $double = ConvertTo-Json -InputObject $single -Compress
 Assert-Accepted 'current double-encoded WebView2 success' $double
 Assert-Accepted 'plain JSON object success' $single
 Assert-Accepted 'success surrounded by whitespace' "`r`n$double`r`n"
+
+# Actual smoke result from Windows run 46998192683: the native proxy is callable.
+$observedCallable = '{"loaded":true,"title":"Hilva","bridge":"function","persisted":true,"cleared":true}'
+Assert-Accepted 'observed callable proxy in plain JSON' $observedCallable 'function'
+Assert-Accepted 'observed callable proxy in double JSON' (ConvertTo-Json -InputObject $observedCallable -Compress) 'function'
+foreach ($field in @('loaded', 'persisted', 'cleared')) {
+    $failed = $valid.Clone()
+    $failed.bridge = 'function'
+    $failed[$field] = $false
+    $json = ConvertTo-Json -InputObject $failed -Compress
+    Assert-Rejected "callable proxy with false $field in plain JSON" $json
+    Assert-Rejected "callable proxy with false $field in double JSON" (ConvertTo-Json -InputObject $json -Compress)
+}
 
 foreach ($field in @('loaded', 'persisted', 'cleared')) {
     $failed = $valid.Clone()
@@ -70,6 +83,10 @@ $failed.bridge = 'undefined'
 Assert-Rejected 'missing native bridge' (ConvertTo-Json -InputObject $failed -Compress)
 $failed.bridge = $true
 Assert-Rejected 'bridge with wrong JSON type' (ConvertTo-Json -InputObject $failed -Compress)
+foreach ($invalidBridge in @('Function', 'OBJECT')) {
+    $failed.bridge = $invalidBridge
+    Assert-Rejected "bridge type has incorrect casing: $invalidBridge" (ConvertTo-Json -InputObject $failed -Compress)
+}
 
 Assert-Rejected 'native exception text' 'FAIL: WebView2 startup failed'
 Assert-Rejected 'malformed JSON' '{"loaded":'
